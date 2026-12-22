@@ -240,7 +240,6 @@ conversation_store = {}
 SEEN_IDS = deque(maxlen=500)
 
 # ─── Webhook ─────────────────────────────────────────────────
-@app.route('/webhook', methods=['GET', 'POST', 'HEAD'])
 def verify_meta_signature(raw_body, signature_header, app_secret):
     """Validate Meta X-Hub-Signature-256 using the app secret."""
     if not app_secret or not signature_header or not signature_header.startswith("sha256="):
@@ -249,6 +248,7 @@ def verify_meta_signature(raw_body, signature_header, app_secret):
     return hmac.compare_digest(expected, signature_header)
 
 
+@app.route('/webhook', methods=['GET', 'POST', 'HEAD'])
 def webhook():
     if request.method == 'HEAD':
         return 'OK', 200
