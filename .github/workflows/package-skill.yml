@@ -1,0 +1,24 @@
+name: Package Agensi Skill
+
+on:
+  push:
+    branches: ["agensi-readiness"]
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build skill ZIP
+        run: |
+          mkdir -p dist/marist-whatsapp-assistant
+          cp SKILL.md README.md app.py requirements.txt .env.example dist/marist-whatsapp-assistant/
+          cd dist
+          zip -r marist-whatsapp-assistant-agensi.zip marist-whatsapp-assistant
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marist-whatsapp-assistant-agensi
+          path: dist/marist-whatsapp-assistant-agensi.zip
+          if-no-files-found: error
+          retention-days: 30
