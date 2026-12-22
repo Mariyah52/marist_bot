@@ -14,8 +14,8 @@ jobs:
         run: |
           mkdir -p dist/marist-whatsapp-assistant
           cp SKILL.md README.md app.py requirements.txt .env.example dist/marist-whatsapp-assistant/
-          cd dist
-          zip -r marist-whatsapp-assistant-agensi.zip marist-whatsapp-assistant
+          cd dist/marist-whatsapp-assistant
+          zip -r ../marist-whatsapp-assistant-agensi.zip .
       - uses: actions/upload-artifact@v4
         with:
           name: marist-whatsapp-assistant-agensi
