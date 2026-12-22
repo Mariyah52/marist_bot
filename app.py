@@ -64,7 +64,7 @@ SERIOUS_REPLY_EN = (
     "I'm an AI assistant, so right now the most important thing is to talk to a real person: "
     "someone you trust, or the Umang helpline: 0311 7786264.\n"
     "If you are in immediate danger, please call 1122.\n\n"
-    "Maria has been informed too. 🤍"
+    "Please also contact Maria or someone you trust directly. 🤍"
 )
 
 GRATITUDE_RESPONSES_EN = [
@@ -373,7 +373,7 @@ and the text of your messages, through Meta's WhatsApp Business Platform.</p>
 <p>To write Marist's replies to you, your message text is sent to an AI service (Anthropic) that generates
 the reply. So that Maria can follow up about your project, we also keep a simple record in a private Google Sheet:
 your WhatsApp number, profile name, any email you share, the type of service you asked about, and your latest
-message with Marist's reply. We do not use your messages for advertising and we do not sell them.</p>
+message with Marist's reply. If a message matches configured serious-message keywords, its text may also be forwarded to the operator by WhatsApp for human follow-up. We do not use your messages for advertising and we do not sell them.</p>
 <h2>How long we keep it</h2>
 <p>Marist keeps your last few messages in the server's temporary memory so the conversation makes
 sense; these are erased whenever the server restarts. The follow-up record in the Google Sheet is kept until
