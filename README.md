@@ -7,7 +7,7 @@ Marist is an AI-assisted WhatsApp business enquiry assistant for IMADI Tech. It 
 - Keyword matching is only a rough alerting aid. It is **not** a reliable crisis detector, medical service, or substitute for human review.
 - Conversation history and message de-duplication are held in process memory. They are lost on restart and are not shared across multiple workers. Use one worker until persistent storage is implemented.
 - This repository contains integration code, not proof of a live WhatsApp account or production deployment. Verify the Meta webhook, credentials, message delivery, and privacy pages in the actual deployment before launch.
-- The optional Google Sheets webhook is an external data processor. Configure it only after reviewing access controls and retention.
+- The optional Google Sheets webhook is an external data processor. Serious-keyword matches may also be forwarded to the configured operator via WhatsApp. Configure these flows only after reviewing access controls and retention.
 
 ## Features
 
