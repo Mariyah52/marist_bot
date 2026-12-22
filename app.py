@@ -73,17 +73,21 @@ GRATITUDE_RESPONSES_EN = [
     "You're welcome! If you want to talk through an automation idea, I'm here."
 ]
 
-HIRE_REPLY_EN = ("Love that! 🌟 Taking your business further with automation and AI is a great move. "
-                 "Maria builds WhatsApp bots, business software, AI assistants and dashboards.\n\n"
-                 "Chat with her directly here:\n"
-                 "👉 wa.me/{MARIA_NUMBER}\n\n"
-                 "She'll be happy to help! 💛")
+def build_hire_reply():
+    """Build a hiring reply using the configured operator contact, never a source-code phone number."""
+    operator_contact = f"wa.me/{MARIA_NUMBER}" if MARIA_NUMBER else "www.imadi.tech/contact/"
+    return ("Love that! 🌟 Taking your business further with automation and AI is a great move. "
+            "Maria builds WhatsApp bots, business software, AI assistants and dashboards.\n\n"
+            "Chat with her directly here:\n"
+            f"👉 {operator_contact}\n\n"
+            "She'll be happy to help! 💛")
 
 import random
 
 # ─── Claude AI response ───────────────────────────────────────
 def get_claude_response(user_message, conversation_history):
-    system_prompt = """You are Marist, Maria Aziz's AI assistant on WhatsApp. Maria is the founder of IMADI Tech (www.imadi.tech).
+    operator_contact = f"wa.me/{MARIA_NUMBER}" if MARIA_NUMBER else "www.imadi.tech/contact/"
+    system_prompt = f"""You are Marist, Maria Aziz's AI assistant on WhatsApp. Maria is the founder of IMADI Tech (www.imadi.tech).
 
 WHO YOU ARE
 - You are an AI assistant, not Maria. If someone asks "is this Maria?" or "are you a bot?",
@@ -99,7 +103,7 @@ You help business owners figure out what they could automate or build, and point
    an online store, or an AI assistant for their website.
 3. Suggest one or two practical ideas that fit what they told you, in plain words.
 4. When the project is clear or they want it built, share Maria's WhatsApp to discuss it:
-   wa.me/923153205484. Don't push this in every message.
+   {operator_contact}. Don't push this in every message.
 Stay focused on their business and project. Don't give motivational speeches.
 If someone is clearly upset, be kind and brief, then gently return to how you can help.
 
@@ -262,7 +266,7 @@ def webhook():
         if not verify_meta_signature(request.get_data(), request.headers.get('X-Hub-Signature-256', ''), META_APP_SECRET):
             return 'Invalid signature or META_APP_SECRET not configured', 401
         data = request.get_json(silent=True) or {}
-        print("Received:", data)
+        # Avoid logging full webhook payloads, which contain personal message data.
         
         try:
             entry = data['entry'][0]
@@ -292,7 +296,7 @@ def webhook():
             
             if msg_type == 'text':
                 incoming_text = message_data['text']['body']
-                print(f"Message from {from_number}: {incoming_text}")
+                print(f"Incoming WhatsApp message received from {from_number}")
 
                 # ── Data deletion request (promised on the /data-deletion page) ──
                 if incoming_text.strip().upper().rstrip('.!') == 'DELETE MY DATA':
@@ -322,7 +326,7 @@ def webhook():
 
                 # ── Hire/work query ──
                 if is_hire_query(incoming_text):
-                    reply = HIRE_REPLY_EN
+                    reply = build_hire_reply()
                     send_whatsapp_message(from_number, reply)
                     log_to_sheet(from_number, profile_name, incoming_text, reply)
                     return 'OK', 200
