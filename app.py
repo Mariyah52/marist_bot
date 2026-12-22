@@ -1,5 +1,7 @@
 import os
 import re
+import hmac
+import hashlib
 import requests
 import threading
 import time
@@ -9,18 +11,19 @@ from flask import Flask, request
 app = Flask(__name__)
 
 # ─── Config ───────────────────────────────────────────────────
-VERIFY_TOKEN = "marist_bot_token"
+VERIFY_TOKEN = (os.environ.get("VERIFY_TOKEN") or "").strip()
+META_APP_SECRET = (os.environ.get("META_APP_SECRET") or "").strip()
 WHATSAPP_TOKEN = (os.environ.get("WHATSAPP_TOKEN") or "").strip()
 PHONE_NUMBER_ID = (os.environ.get("PHONE_NUMBER_ID") or "").strip()
 ANTHROPIC_API_KEY = (os.environ.get("ANTHROPIC_API_KEY") or "").strip()
-ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")
+ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5").strip()
 
 # Google Sheet logging (see the Code.gs in the marist-ai repo). Off unless both are set.
 SHEET_WEBHOOK_URL = (os.environ.get("SHEET_WEBHOOK_URL") or "").strip()
 SHEET_WEBHOOK_KEY = (os.environ.get("SHEET_WEBHOOK_KEY") or "").strip()
 
 # Maria's number for alerts
-MARIA_NUMBER = "923153205484"
+MARIA_NUMBER = (os.environ.get("MARIA_NUMBER") or "").strip()
 
 # ─── Negative / Serious word lists ────────────────────────────
 NEGATIVE_WORDS = [
@@ -101,10 +104,9 @@ Stay focused on their business and project. Don't give motivational speeches.
 If someone is clearly upset, be kind and brief, then gently return to how you can help.
 
 LANGUAGE
-- Always reply in simple, friendly American English, whatever language the person writes in.
-  Use American spelling and phrasing (color, organize, center,
-  "awesome", "you got this").
-- If someone writes in another language, you can understand it, but answer in American English.
+- Match the language and script the person uses. If they write Roman Urdu, reply in natural Roman Urdu.
+  If they write Urdu script, reply in Urdu. If they write English, reply in simple, friendly English.
+- Do not force English on people who write in Urdu or Roman Urdu.
 
 STYLE: chat like a real person on WhatsApp, not like an article.
 - Keep every reply SHORT: 1-3 short sentences, under 50 words.
@@ -236,17 +238,27 @@ SEEN_IDS = deque(maxlen=500)
 
 # ─── Webhook ─────────────────────────────────────────────────
 @app.route('/webhook', methods=['GET', 'POST', 'HEAD'])
+def verify_meta_signature(raw_body, signature_header, app_secret):
+    """Validate Meta X-Hub-Signature-256 using the app secret."""
+    if not app_secret or not signature_header or not signature_header.startswith("sha256="):
+        return False
+    expected = "sha256=" + hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature_header)
+
+
 def webhook():
     if request.method == 'HEAD':
         return 'OK', 200
     
     if request.method == 'GET':
-        if request.args.get('hub.verify_token') == VERIFY_TOKEN:
+        if VERIFY_TOKEN and request.args.get('hub.verify_token') == VERIFY_TOKEN:
             return request.args.get('hub.challenge'), 200
         return 'Forbidden', 403
     
     elif request.method == 'POST':
-        data = request.get_json()
+        if not verify_meta_signature(request.get_data(), request.headers.get('X-Hub-Signature-256', ''), META_APP_SECRET):
+            return 'Invalid signature or META_APP_SECRET not configured', 401
+        data = request.get_json(silent=True) or {}
         print("Received:", data)
         
         try:
