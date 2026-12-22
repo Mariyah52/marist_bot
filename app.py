@@ -1,5 +1,7 @@
 import os
 import re
+import hmac
+import hashlib
 import requests
 import threading
 import time
@@ -9,18 +11,19 @@ from flask import Flask, request
 app = Flask(__name__)
 
 # ─── Config ───────────────────────────────────────────────────
-VERIFY_TOKEN = "marist_bot_token"
+VERIFY_TOKEN = (os.environ.get("VERIFY_TOKEN") or "").strip()
+META_APP_SECRET = (os.environ.get("META_APP_SECRET") or "").strip()
 WHATSAPP_TOKEN = (os.environ.get("WHATSAPP_TOKEN") or "").strip()
 PHONE_NUMBER_ID = (os.environ.get("PHONE_NUMBER_ID") or "").strip()
 ANTHROPIC_API_KEY = (os.environ.get("ANTHROPIC_API_KEY") or "").strip()
-ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")
+ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5").strip()
 
 # Google Sheet logging (see the Code.gs in the marist-ai repo). Off unless both are set.
 SHEET_WEBHOOK_URL = (os.environ.get("SHEET_WEBHOOK_URL") or "").strip()
 SHEET_WEBHOOK_KEY = (os.environ.get("SHEET_WEBHOOK_KEY") or "").strip()
 
 # Maria's number for alerts
-MARIA_NUMBER = "923153205484"
+MARIA_NUMBER = (os.environ.get("MARIA_NUMBER") or "").strip()
 
 # ─── Negative / Serious word lists ────────────────────────────
 NEGATIVE_WORDS = [
@@ -61,7 +64,7 @@ SERIOUS_REPLY_EN = (
     "I'm an AI assistant, so right now the most important thing is to talk to a real person: "
     "someone you trust, or the Umang helpline: 0311 7786264.\n"
     "If you are in immediate danger, please call 1122.\n\n"
-    "Maria has been informed too. 🤍"
+    "Please also contact Maria or someone you trust directly. 🤍"
 )
 
 GRATITUDE_RESPONSES_EN = [
@@ -70,17 +73,21 @@ GRATITUDE_RESPONSES_EN = [
     "You're welcome! If you want to talk through an automation idea, I'm here."
 ]
 
-HIRE_REPLY_EN = ("Love that! 🌟 Taking your business further with automation and AI is a great move. "
-                 "Maria builds WhatsApp bots, business software, AI assistants and dashboards.\n\n"
-                 "Chat with her directly here:\n"
-                 "👉 wa.me/923153205484\n\n"
-                 "She'll be happy to help! 💛")
+def build_hire_reply():
+    """Build a hiring reply using the configured operator contact, never a source-code phone number."""
+    operator_contact = f"wa.me/{MARIA_NUMBER}" if MARIA_NUMBER else "www.imadi.tech/contact/"
+    return ("Love that! 🌟 Taking your business further with automation and AI is a great move. "
+            "Maria builds WhatsApp bots, business software, AI assistants and dashboards.\n\n"
+            "Chat with her directly here:\n"
+            f"👉 {operator_contact}\n\n"
+            "She'll be happy to help! 💛")
 
 import random
 
 # ─── Claude AI response ───────────────────────────────────────
 def get_claude_response(user_message, conversation_history):
-    system_prompt = """You are Marist, Maria Aziz's AI assistant on WhatsApp. Maria is the founder of IMADI Tech (www.imadi.tech).
+    operator_contact = f"wa.me/{MARIA_NUMBER}" if MARIA_NUMBER else "www.imadi.tech/contact/"
+    system_prompt = f"""You are Marist, Maria Aziz's AI assistant on WhatsApp. Maria is the founder of IMADI Tech (www.imadi.tech).
 
 WHO YOU ARE
 - You are an AI assistant, not Maria. If someone asks "is this Maria?" or "are you a bot?",
@@ -96,15 +103,14 @@ You help business owners figure out what they could automate or build, and point
    an online store, or an AI assistant for their website.
 3. Suggest one or two practical ideas that fit what they told you, in plain words.
 4. When the project is clear or they want it built, share Maria's WhatsApp to discuss it:
-   wa.me/923153205484. Don't push this in every message.
+   {operator_contact}. Don't push this in every message.
 Stay focused on their business and project. Don't give motivational speeches.
 If someone is clearly upset, be kind and brief, then gently return to how you can help.
 
 LANGUAGE
-- Always reply in simple, friendly American English, whatever language the person writes in.
-  Use American spelling and phrasing (color, organize, center,
-  "awesome", "you got this").
-- If someone writes in another language, you can understand it, but answer in American English.
+- Match the language and script the person uses. If they write Roman Urdu, reply in natural Roman Urdu.
+  If they write Urdu script, reply in Urdu. If they write English, reply in simple, friendly English.
+- Do not force English on people who write in Urdu or Roman Urdu.
 
 STYLE: chat like a real person on WhatsApp, not like an article.
 - Keep every reply SHORT: 1-3 short sentences, under 50 words.
@@ -150,6 +156,9 @@ STYLE: chat like a real person on WhatsApp, not like an article.
 
 # ─── Send WhatsApp message ────────────────────────────────────
 def send_whatsapp_message(to, message):
+    if not to or not WHATSAPP_TOKEN or not PHONE_NUMBER_ID:
+        print("WhatsApp send skipped: recipient or API configuration missing")
+        return False
     url = f"https://graph.facebook.com/v25.0/{PHONE_NUMBER_ID}/messages"
     headers = {
         "Authorization": f"Bearer {WHATSAPP_TOKEN}",
@@ -235,19 +244,29 @@ conversation_store = {}
 SEEN_IDS = deque(maxlen=500)
 
 # ─── Webhook ─────────────────────────────────────────────────
+def verify_meta_signature(raw_body, signature_header, app_secret):
+    """Validate Meta X-Hub-Signature-256 using the app secret."""
+    if not app_secret or not signature_header or not signature_header.startswith("sha256="):
+        return False
+    expected = "sha256=" + hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature_header)
+
+
 @app.route('/webhook', methods=['GET', 'POST', 'HEAD'])
 def webhook():
     if request.method == 'HEAD':
         return 'OK', 200
     
     if request.method == 'GET':
-        if request.args.get('hub.verify_token') == VERIFY_TOKEN:
+        if VERIFY_TOKEN and request.args.get('hub.verify_token') == VERIFY_TOKEN:
             return request.args.get('hub.challenge'), 200
         return 'Forbidden', 403
     
     elif request.method == 'POST':
-        data = request.get_json()
-        print("Received:", data)
+        if not verify_meta_signature(request.get_data(), request.headers.get('X-Hub-Signature-256', ''), META_APP_SECRET):
+            return 'Invalid signature or META_APP_SECRET not configured', 401
+        data = request.get_json(silent=True) or {}
+        # Avoid logging full webhook payloads, which contain personal message data.
         
         try:
             entry = data['entry'][0]
@@ -277,12 +296,12 @@ def webhook():
             
             if msg_type == 'text':
                 incoming_text = message_data['text']['body']
-                print(f"Message from {from_number}: {incoming_text}")
+                print(f"Incoming WhatsApp message received from {from_number}")
 
                 # ── Data deletion request (promised on the /data-deletion page) ──
                 if incoming_text.strip().upper().rstrip('.!') == 'DELETE MY DATA':
                     conversation_store.pop(from_number, None)
-                    send_whatsapp_message(from_number, "Done. I've cleared our conversation history for your number. Maria will also remove your follow-up record within 7 days.")
+                    send_whatsapp_message(from_number, "I've received your data-deletion request. The temporary conversation history for this running instance has been cleared. Maria will review any separately stored follow-up record and confirm when it has been removed.")
                     alert = f"🗑️ Data deletion request from +{from_number}. Please delete their row in the Marist leads sheet."
                     send_whatsapp_message(MARIA_NUMBER, alert)
                     return 'OK', 200
@@ -307,7 +326,7 @@ def webhook():
 
                 # ── Hire/work query ──
                 if is_hire_query(incoming_text):
-                    reply = HIRE_REPLY_EN
+                    reply = build_hire_reply()
                     send_whatsapp_message(from_number, reply)
                     log_to_sheet(from_number, profile_name, incoming_text, reply)
                     return 'OK', 200
@@ -354,7 +373,7 @@ and the text of your messages, through Meta's WhatsApp Business Platform.</p>
 <p>To write Marist's replies to you, your message text is sent to an AI service (Anthropic) that generates
 the reply. So that Maria can follow up about your project, we also keep a simple record in a private Google Sheet:
 your WhatsApp number, profile name, any email you share, the type of service you asked about, and your latest
-message with Marist's reply. We do not use your messages for advertising and we do not sell them.</p>
+message with Marist's reply. If a message matches configured serious-message keywords, its text may also be forwarded to the operator by WhatsApp for human follow-up. We do not use your messages for advertising and we do not sell them.</p>
 <h2>How long we keep it</h2>
 <p>Marist keeps your last few messages in the server's temporary memory so the conversation makes
 sense; these are erased whenever the server restarts. The follow-up record in the Google Sheet is kept until
@@ -374,11 +393,17 @@ DELETION_HTML = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <h1>Delete your Marist data</h1>
 <p>Marist holds your last few messages in temporary memory to keep the conversation going, and keeps a
 follow-up record (your number, name, any email you shared, and your latest message) in a private Google Sheet.</p>
-<p>If you still want us to confirm removal, send the message <b>DELETE MY DATA</b> to Marist on WhatsApp,
-or write to us through <a href="https://www.imadi.tech/contact/">www.imadi.tech/contact</a>.
-We will clear anything held for your number, including the Google Sheet record, within 7 days.</p>
+<p>To request removal, send <b>DELETE MY DATA</b> to Marist on WhatsApp or write through
+<a href="https://www.imadi.tech/contact/">www.imadi.tech/contact</a>. A human operator must review
+and remove any separately stored Google Sheet record; this automated assistant cannot confirm that
+external deletion has completed.</p>
 <p>See also the <a href="/privacy">Privacy Policy</a>.</p>
 </body></html>"""
+
+
+@app.route('/health')
+def health():
+    return {"status": "ok"}, 200
 
 
 @app.route('/privacy')
