@@ -76,7 +76,7 @@ GRATITUDE_RESPONSES_EN = [
 HIRE_REPLY_EN = ("Love that! 🌟 Taking your business further with automation and AI is a great move. "
                  "Maria builds WhatsApp bots, business software, AI assistants and dashboards.\n\n"
                  "Chat with her directly here:\n"
-                 "👉 wa.me/923153205484\n\n"
+                 "👉 wa.me/{MARIA_NUMBER}\n\n"
                  "She'll be happy to help! 💛")
 
 import random
@@ -152,6 +152,9 @@ STYLE: chat like a real person on WhatsApp, not like an article.
 
 # ─── Send WhatsApp message ────────────────────────────────────
 def send_whatsapp_message(to, message):
+    if not to or not WHATSAPP_TOKEN or not PHONE_NUMBER_ID:
+        print("WhatsApp send skipped: recipient or API configuration missing")
+        return False
     url = f"https://graph.facebook.com/v25.0/{PHONE_NUMBER_ID}/messages"
     headers = {
         "Authorization": f"Bearer {WHATSAPP_TOKEN}",
@@ -294,7 +297,7 @@ def webhook():
                 # ── Data deletion request (promised on the /data-deletion page) ──
                 if incoming_text.strip().upper().rstrip('.!') == 'DELETE MY DATA':
                     conversation_store.pop(from_number, None)
-                    send_whatsapp_message(from_number, "Done. I've cleared our conversation history for your number. Maria will also remove your follow-up record within 7 days.")
+                    send_whatsapp_message(from_number, "I've received your data-deletion request. The temporary conversation history for this running instance has been cleared. Maria will review any separately stored follow-up record and confirm when it has been removed.")
                     alert = f"🗑️ Data deletion request from +{from_number}. Please delete their row in the Marist leads sheet."
                     send_whatsapp_message(MARIA_NUMBER, alert)
                     return 'OK', 200
@@ -386,11 +389,17 @@ DELETION_HTML = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <h1>Delete your Marist data</h1>
 <p>Marist holds your last few messages in temporary memory to keep the conversation going, and keeps a
 follow-up record (your number, name, any email you shared, and your latest message) in a private Google Sheet.</p>
-<p>If you still want us to confirm removal, send the message <b>DELETE MY DATA</b> to Marist on WhatsApp,
-or write to us through <a href="https://www.imadi.tech/contact/">www.imadi.tech/contact</a>.
-We will clear anything held for your number, including the Google Sheet record, within 7 days.</p>
+<p>To request removal, send <b>DELETE MY DATA</b> to Marist on WhatsApp or write through
+<a href="https://www.imadi.tech/contact/">www.imadi.tech/contact</a>. A human operator must review
+and remove any separately stored Google Sheet record; this automated assistant cannot confirm that
+external deletion has completed.</p>
 <p>See also the <a href="/privacy">Privacy Policy</a>.</p>
 </body></html>"""
+
+
+@app.route('/health')
+def health():
+    return {"status": "ok"}, 200
 
 
 @app.route('/privacy')
