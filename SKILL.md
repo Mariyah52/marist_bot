@@ -14,7 +14,7 @@ Marist is an integration project for an AI-assisted WhatsApp business enquiry as
 - Send and receive WhatsApp text messages through Meta Cloud API.
 - Generate short business-enquiry replies through the Anthropic Messages API.
 - Route common hiring and pricing enquiries to the operator.
-- Send operator alerts for messages matching a limited high-risk keyword list.
+- Send operator alerts for messages matching a limited high-risk keyword list; matching message text may be forwarded to the configured operator by WhatsApp.
 - Optionally forward lead summaries to a configured Google Sheets webhook.
 - Serve privacy and data-deletion information pages.
 
@@ -41,7 +41,7 @@ Optional: `ANTHROPIC_MODEL` (defaults to `claude-haiku-5-5`), `SHEET_WEBHOOK_URL
 ## Safe operation boundaries
 
 - Keyword matching is a coarse alerting mechanism only. It cannot reliably determine whether someone is at risk, and must never be represented as a clinical assessment or guaranteed crisis response.
-- A human operator must review serious-message alerts promptly. Do not rely on Marist as an emergency service.
+- A human operator must review serious-message alerts promptly. Alert delivery depends on valid WhatsApp credentials and a reachable configured operator number; the keyword list is not a reliable risk detector. Do not rely on Marist as an emergency service.
 - Do not invent prices, delivery promises, or service guarantees.
 - Do not claim a message was delivered unless the WhatsApp API confirms it.
 - Do not claim deletion is complete until the connected Sheets record and other retained copies have actually been removed.
